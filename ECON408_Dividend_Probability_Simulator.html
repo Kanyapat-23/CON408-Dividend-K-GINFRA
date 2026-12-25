@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dividend Probability Simulator | ECON408</title>
+<style>
+:root{--navy:#15324b;--blue:#2b75b9;--pale:#edf5fb;--ink:#203244;--muted:#64748b;--line:#dbe4ec;--bg:#f5f8fb;--white:#fff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:var(--ink)}
+header{background:linear-gradient(120deg,#15324b,#28699c);color:white;padding:28px 22px}
+.wrap{max-width:1120px;margin:auto}header h1{margin:0 0 8px;font-size:clamp(22px,4vw,32px)}header p{margin:0;color:#dceaf5}
+main{max-width:1120px;margin:22px auto;padding:0 16px 40px;display:grid;gap:18px}
+.panel{background:white;border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:0 3px 12px #16324b08}
+h2{font-size:19px;margin:0 0 14px;color:var(--navy)}h3{font-size:15px;margin:0 0 8px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.control{padding:12px;border:1px solid #e5edf4;border-radius:12px}
+.labelrow{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:14px;font-weight:600}
+.value{font-variant-numeric:tabular-nums;color:var(--blue);font-weight:700;white-space:nowrap}
+input[type=range]{width:100%;accent-color:var(--blue);margin:12px 0 4px}
+.limits{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+button{border:1px solid #cbd8e4;background:white;color:var(--navy);padding:9px 12px;border-radius:9px;font-weight:600;cursor:pointer}
+button:hover{background:var(--pale)}button.primary{background:var(--blue);border-color:var(--blue);color:white}
+.result{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.big{font-size:clamp(36px,7vw,54px);font-weight:800;color:var(--blue);line-height:1}
+.kpi{background:var(--pale);border-radius:12px;padding:14px;flex:1;min-width:180px}
+.kpi small{color:var(--muted);display:block;margin-bottom:5px}
+.kpi strong{font-size:20px;font-variant-numeric:tabular-nums}
+#chart{width:100%;height:330px;display:block}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line)}th{background:#f2f7fb;color:var(--navy)}td.num{text-align:right;font-variant-numeric:tabular-nums}
+.tablewrap{overflow-x:auto}.notice{font-size:12px;color:var(--muted);line-height:1.6}
+.formula{background:#f7fafc;padding:12px;border-radius:10px;overflow-wrap:anywhere;font-family:ui-monospace,monospace;font-size:12px;line-height:1.7}
+@media(max-width:700px){.grid,.controls{grid-template-columns:1fr}main{padding:0 10px 28px}.panel{padding:15px}header{padding:22px 16px}#chart{height:290px}}
+</style></head><body>
+<header><div class="wrap"><h1>Dividend Probability Simulator</h1><p>ECON408 • K-GINFRA-A(D) • Binary Logistic Regression • Scenario 2 (Realistic)</p></div></header>
+<main>
+<section class="panel">
+<h2>1. ปรับค่าปัจจัย (Input Panel)</h2>
+<div class="controls" id="controls"></div>
+<div class="actions"><button class="primary" id="reset">คืนค่าเฉลี่ย (Reset)</button><button id="baseline">ดู Baseline</button></div>
+</section>
+<section class="panel">
+<h2>2. ผลการประเมิน (Main Result)</h2>
+<div class="result"><div><div class="big" id="prob">21.88%</div><div style="font-weight:700;margin-top:8px">Estimated Probability of Dividend Payment</div></div>
+<div class="kpi"><small>ช่วงความเชื่อมั่น 95% (Delta Method)</small><strong id="ci">0.00% – 44.79%</strong></div>
+<div class="kpi"><small>เปลี่ยนแปลงจาก Baseline</small><strong id="delta">+0.00 pp</strong></div></div>
+<p class="notice" id="interpret"></p>
+</section>
+<section class="panel"><h2>3. What-if Scenario Comparison</h2><div class="actions" id="scenarioButtons"></div>
+<div class="tablewrap"><table><thead><tr><th>สถานการณ์</th><th style="text-align:right">ความน่าจะเป็น</th><th style="text-align:right">95% CI</th><th style="text-align:right">Δ จากฐาน (pp)</th><th></th></tr></thead><tbody id="scenarioTable"></tbody></table></div>
+</section>
+<section class="panel"><h2>4. กราฟเปรียบเทียบ Scenario</h2><canvas id="chart" width="1050" height="330" aria-label="Scenario probability chart"></canvas><p class="notice">แท่งกราฟแสดงค่าความน่าจะเป็น ส่วนเส้น Error bars แสดงช่วงความเชื่อมั่น 95%</p></section>
+<section class="panel"><h2>5. สมการและวิธีคำนวณ</h2><div class="formula">z = 11.520584 + 1.128188 Rf − 0.846242 NAV − 1.662609 HC − 0.312147 iUS + 1.052308 INF − 1.135743 VOLFX<br>p = 1 / (1 + exp(−z))<br>SE(p) = √[gᵀ Cov(β) g], where g = p(1−p)X<br>95% CI = clip(p ± 1.96 × SE(p), 0, 1)</div>
+<p class="notice">ระบบคำนวณ CI ด้วย Delta Method โดยใช้ covariance matrix ของ MLE จาก Scenario 2. ผลลัพธ์เป็นการจำลองตามแบบจำลอง ไม่ใช่การรับประกันการจ่ายเงินปันผลจริงหรือคำแนะนำการลงทุน.</p></section>
+</main>
+<script>
+const means=[1.445208, 12.045508, 0.668075, 1.836106, 3.552647, 5.533711], mins=[-5.7103, 10.2, -0.9455, 0.4727, 1.673, 4.562], maxs=[9.1295, 12.8, 2.9445, 4.4115, 6.0301, 6.6715], beta=[11.520584, 1.128188, -0.846242, -1.662609, -0.312147, 1.052308, -1.135743], cov=[[91.111205, 1.206448, -5.678884, -1.405902, 0.412211, 2.619689, -6.220034], [1.206448, 0.215959, -0.121783, -0.594576, 0.161698, 0.171471, -0.136411], [-5.678884, -0.121783, 0.611326, 0.318077, -0.289361, -0.34267, 0.027595], [-1.405902, -0.594576, 0.318077, 4.110773, -2.108305, -0.451899, 0.307837], [0.412211, 0.161698, -0.289361, -2.108305, 1.594132, 0.107653, 0.148188], [2.619689, 0.171471, -0.34267, -0.451899, 0.107653, 0.685874, -0.218262], [-6.220034, -0.136411, 0.027595, 0.307837, 0.148188, -0.218262, 1.167193]], scenarios=[{"label": "Baseline (Mean Values)", "vals": [0, 0, 0, 0, 0, 0]}, {"label": "US Fed Rate Hike (+1.00% i_US)", "vals": [0, 0, 0, 1, 0, 0]}, {"label": "Fed Hike + CIRP Hedging Cost (+1% i_US, +1% HC)", "vals": [0, 0, 1, 1, 0, 0]}, {"label": "THB/USD Volatility Spike (+1 SD VOL_FX)", "vals": [0, 0, 0, 0, 0, 1]}, {"label": "Master Fund Bullish Return (+1 SD R_f)", "vals": [1, 0, 0, 0, 0, 0]}, {"label": "Combined Adverse Shock (Fed + HC + FX Vol)", "vals": [0, 0, 1, 1, 0, 1]}];
+const names=["Master Fund Return (Rf)","NAV per Unit","FX Hedging Cost (HC)","US Fed Funds Rate (i_US)","Global Inflation (INF)","FX Volatility (VOL_FX)"];
+const units=["% per quarter","THB/unit","% p.a.","% p.a.","% YoY","% annualized"];
+let values=means.slice();
+function fmt(x,d=2){return Number(x).toFixed(d)}
+function logistic(z){return 1/(1+Math.exp(-z))}
+function evaluate(v){
+ let X=[1,...v], z=X.reduce((s,x,i)=>s+x*beta[i],0), p=logistic(z), grad=X.map(x=>p*(1-p)*x);
+ let variance=0;for(let i=0;i<grad.length;i++)for(let j=0;j<grad.length;j++)variance+=grad[i]*cov[i][j]*grad[j];
+ let se=Math.sqrt(Math.max(0,variance)),lo=Math.max(0,p-1.96*se),hi=Math.min(1,p+1.96*se);
+ return {p,lo,hi,z};
+}
+const base=evaluate(means);
+function makeControls(){
+ const root=document.getElementById("controls");root.innerHTML="";
+ names.forEach((name,i)=>{let d=document.createElement("div");d.className="control";
+ d.innerHTML=`<div class="labelrow"><label for="s${i}">${name}</label><span class="value" id="v${i}">${fmt(values[i],4)}</span></div><input id="s${i}" type="range" min="${mins[i]}" max="${maxs[i]}" step="${(maxs[i]-mins[i])/1000}" value="${values[i]}"><div class="limits"><span>${fmt(mins[i],4)}</span><span>${units[i]}</span><span>${fmt(maxs[i],4)}</span></div>`;
+ root.appendChild(d);d.querySelector("input").addEventListener("input",e=>{values[i]=+e.target.value;document.getElementById("v"+i).textContent=fmt(values[i],4);render()});
+ });
+}
+function applyScenario(index){
+ values=means.slice();const sh=scenarios[index].vals;
+ // Scenario shifts by values: Rf and FX volatility are defined using sample SD from source output.
+ // Exact source scenario estimates are shown in table; sliders can be manually adjusted thereafter.
+ if(index===1)values[3]+=1;
+ if(index===2){values[3]+=1;values[2]+=1}
+ if(index===3)values[5]+=0.79; // +1 SD approximation from scenario data
+ if(index===4)values[0]+=3.565781; // +1 SD approximation from scenario data
+ if(index===5){values[3]+=1;values[2]+=1;values[5]+=0.79}
+ values=values.map((v,i)=>Math.min(maxs[i],Math.max(mins[i],v)));
+ makeControls();render();
+}
+function render(){
+ const r=evaluate(values);document.getElementById("prob").textContent=fmt(r.p*100,2)+"%";
+ document.getElementById("ci").textContent=fmt(r.lo*100,2)+"% – "+fmt(r.hi*100,2)+"%";
+ document.getElementById("delta").textContent=(r.p-base.p>=0?"+":"")+fmt((r.p-base.p)*100,2)+" pp";
+ document.getElementById("interpret").textContent="เมื่อเทียบกับ Baseline ที่ "+fmt(base.p*100,2)+"% ค่าปัจจุบันจาก input ที่ปรับให้ผล "+fmt(r.p*100,2)+"% ทั้งนี้ช่วงความเชื่อมั่นสะท้อนความไม่แน่นอนในการประมาณพารามิเตอร์";
+ renderTable();drawChart();
+}
+function renderTable(){
+ let tbody=document.getElementById("scenarioTable");tbody.innerHTML="";
+ scenarios.forEach((s,i)=>{let v=means.slice();if(i===1)v[3]+=1;if(i===2){v[3]+=1;v[2]+=1}if(i===3)v[5]+=0.569007;if(i===4)v[0]+=3.565781;if(i===5){v[3]+=1;v[2]+=1;v[5]+=0.569007}
+ let r=evaluate(v);let tr=document.createElement("tr");tr.innerHTML=`<td>${s.label}</td><td class="num">${fmt(r.p*100,2)}%</td><td class="num">${fmt(r.lo*100,2)}% – ${fmt(r.hi*100,2)}%</td><td class="num">${(r.p-base.p>=0?"+":"")+fmt((r.p-base.p)*100,2)}</td><td><button onclick="applyScenario(${i})">ใช้กรณีนี้</button></td>`;tbody.appendChild(tr);
+ });
+}
+function drawChart(){
+ const c=document.getElementById("chart"),ctx=c.getContext("2d"),W=c.width,H=c.height;ctx.clearRect(0,0,W,H);
+ let left=58,right=18,top=20,bottom=105,plotH=H-top-bottom,plotW=W-left-right;
+ ctx.font="12px system-ui";ctx.strokeStyle="#dbe4ec";ctx.fillStyle="#64748b";
+ for(let t=0;t<=100;t+=20){let y=top+plotH*(1-t/100);ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(W-right,y);ctx.stroke();ctx.fillText(t+"%",8,y+4)}
+ scenarios.forEach((s,i)=>{let v=means.slice();if(i===1)v[3]+=1;if(i===2){v[3]+=1;v[2]+=1}if(i===3)v[5]+=0.569007;if(i===4)v[0]+=3.565781;if(i===5){v[3]+=1;v[2]+=1;v[5]+=0.569007}
+ let r=evaluate(v),x=left+(i+.5)*plotW/scenarios.length,barW=plotW/scenarios.length*.48,y=top+plotH*(1-r.p),baseY=top+plotH;
+ ctx.fillStyle="#4a91cb";ctx.fillRect(x-barW/2,y,barW,baseY-y);
+ let yl=top+plotH*(1-r.lo),yh=top+plotH*(1-r.hi);ctx.strokeStyle="#15324b";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,yh);ctx.lineTo(x,yl);ctx.moveTo(x-7,yh);ctx.lineTo(x+7,yh);ctx.moveTo(x-7,yl);ctx.lineTo(x+7,yl);ctx.stroke();
+ ctx.fillStyle="#203244";ctx.textAlign="center";ctx.fillText(fmt(r.p*100,1)+"%",x,y-8);
+ let words=s.label.replace(/[()]/g,"").split(" ");let lines=[],line="";words.forEach(w=>{if((line+" "+w).length>16){lines.push(line);line=w}else line+=(line?" ":"")+w});if(line)lines.push(line);
+ lines.slice(0,4).forEach((l,j)=>ctx.fillText(l,x,baseY+17+j*14));
+ });ctx.textAlign="left";ctx.lineWidth=1;
+}
+document.getElementById("reset").addEventListener("click",()=>{values=means.slice();makeControls();render()});
+document.getElementById("baseline").addEventListener("click",()=>{values=means.slice();makeControls();render()});
+document.getElementById("scenarioButtons").innerHTML=scenarios.map((s,i)=>`<button onclick="applyScenario(${i})">${i+1}. ${s.label}</button>`).join("");
+makeControls();render();
+</script></body></html>
